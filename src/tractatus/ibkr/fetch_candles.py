@@ -9,7 +9,7 @@ from datetime import date, datetime, timedelta, timezone
 
 import pyarrow as pa
 import pyarrow.compute as pc
-from ib_async import Contract, Stock
+from ib_async import Contract, Index, Stock
 
 from tractatus.catalog.config import CatalogConfig
 from tractatus.catalog.normalize import normalize_table
@@ -37,6 +37,26 @@ _DURATION_STRINGS: dict[str, str] = {
 
 # Seconds to wait between IBKR requests to avoid pacing violations.
 _REQUEST_DELAY = 10
+
+# Symbols that must use Index contracts instead of Stock.
+_INDEX_SYMBOLS: dict[str, str] = {
+    "SPX": "CBOE",
+    "VIX": "CBOE",
+    "VIX9D": "CBOE",
+    "VIX1D": "CBOE",
+    "XSP": "CBOE",
+    "NDX": "NASDAQ",
+    "RUT": "RUSSELL",
+    "COR1M": "CBOE",
+}
+
+
+def _build_contract(symbol: str) -> Contract:
+    """Build the appropriate IBKR contract for a symbol."""
+    exchange = _INDEX_SYMBOLS.get(symbol.upper())
+    if exchange:
+        return Index(symbol.upper(), exchange, "USD")
+    return Stock(symbol, "SMART", "USD")
 
 
 @dataclass
@@ -193,7 +213,7 @@ async def fetch_candles(
 
     async with IbkrConnection(ibkr_config) as conn:
         # Validate contract before fetching.
-        contract = Stock(symbol, "SMART", "USD")
+        contract = _build_contract(symbol)
         qualified = await conn.ib.qualifyContractsAsync(contract)
         if not qualified:
             raise ValueError(f"Could not qualify contract for symbol {symbol!r}")
