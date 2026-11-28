@@ -10,6 +10,7 @@ from datetime import UTC, date, datetime, timedelta
 import pyarrow as pa
 import pyarrow.compute as pc
 from ib_async import Contract, Index, Stock
+from pyiceberg.table import Table as IcebergTable
 
 from tractatus.catalog.config import CatalogConfig
 from tractatus.catalog.normalize import normalize_table
@@ -122,7 +123,12 @@ def _bars_to_arrow(bars: list, symbol: str) -> pa.Table | None:
 
 
 def _check_existing_rows(
-    iceberg_table, symbol: str, interval: str, provider: str, chunk_start: date, chunk_end: date
+    iceberg_table: IcebergTable,
+    symbol: str,
+    interval: str,
+    provider: str,
+    chunk_start: date,
+    chunk_end: date,
 ) -> bool:
     """Return True if the Iceberg table already has data for this chunk."""
     start_ts = datetime(chunk_start.year, chunk_start.month, chunk_start.day, tzinfo=UTC)
@@ -208,9 +214,9 @@ async def fetch_candles(
         # Validate contract before fetching.
         contract = _build_contract(symbol)
         qualified = await conn.ib.qualifyContractsAsync(contract)
-        if not qualified:
+        if not qualified or qualified[0] is None:
             raise ValueError(f"Could not qualify contract for symbol {symbol!r}")
-        contract = qualified[0]
+        contract = qualified[0]  # type: ignore[assignment]
 
         for chunk_start, chunk_end in chunks:
             # Idempotency: skip if data exists.
