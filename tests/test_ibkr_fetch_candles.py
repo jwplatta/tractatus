@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 
-import pyarrow as pa
 import pytest
 
-from tractatus.ibkr.fetch_candles import FREQ_MAP, _bars_to_arrow, chunk_date_range
+from tractatus.catalog.normalize import normalize_table
+from tractatus.ibkr.fetch_candles import _bars_to_arrow, chunk_date_range
 
 
 class TestChunkDateRange:
@@ -51,11 +51,11 @@ class TestChunkDateRange:
 class _FakeBar:
     """Mimics ib_async BarData."""
 
-    def __init__(self, dt, o, h, l, c, v):
+    def __init__(self, dt, o, h, low, c, v):
         self.date = dt
         self.open = o
         self.high = h
-        self.low = l
+        self.low = low
         self.close = c
         self.volume = v
 
@@ -63,8 +63,8 @@ class _FakeBar:
 class TestBarsToArrow:
     def test_intraday_bars(self):
         bars = [
-            _FakeBar(datetime(2025, 6, 1, 14, 30, tzinfo=timezone.utc), 100.0, 101.0, 99.0, 100.5, 1000),
-            _FakeBar(datetime(2025, 6, 1, 14, 31, tzinfo=timezone.utc), 100.5, 102.0, 100.0, 101.5, 1500),
+            _FakeBar(datetime(2025, 6, 1, 14, 30, tzinfo=UTC), 100.0, 101.0, 99.0, 100.5, 1000),
+            _FakeBar(datetime(2025, 6, 1, 14, 31, tzinfo=UTC), 100.5, 102.0, 100.0, 101.5, 1500),
         ]
         table = _bars_to_arrow(bars, "AAPL")
         assert table is not None
@@ -89,10 +89,8 @@ class TestNormalizeIntegration:
     """Verify that bars → Arrow → normalize_candles produces valid output."""
 
     def test_round_trip(self):
-        from tractatus.catalog.normalize import normalize_table
-
         bars = [
-            _FakeBar(datetime(2025, 6, 1, 14, 30, tzinfo=timezone.utc), 100.0, 101.0, 99.0, 100.5, 1000),
+            _FakeBar(datetime(2025, 6, 1, 14, 30, tzinfo=UTC), 100.0, 101.0, 99.0, 100.5, 1000),
         ]
         arrow = _bars_to_arrow(bars, "AAPL")
         result, diagnostics = normalize_table(

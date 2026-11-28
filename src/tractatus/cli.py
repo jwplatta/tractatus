@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import json
 import os
@@ -21,6 +22,8 @@ from pyiceberg.expressions import AlwaysTrue
 from tractatus.catalog import CatalogConfig, Ledger, Publisher
 from tractatus.catalog.discovery import _parse_options
 from tractatus.config import TractatusConfig, config_template, default_config_path
+from tractatus.ibkr.config import IbkrConfig
+from tractatus.ibkr.fetch_candles import FREQ_MAP, fetch_candles
 from tractatus.logging import setup_logging
 from tractatus.reader import CacheReader
 
@@ -941,11 +944,6 @@ def fetch_candles_cmd(
     verbose: Annotated[bool, typer.Option("--verbose", "-v", help="Show progress.")] = False,
 ) -> None:
     """Fetch historical candles from IBKR and append to the Iceberg candles table."""
-    import asyncio
-
-    from tractatus.ibkr.config import IbkrConfig
-    from tractatus.ibkr.fetch_candles import FREQ_MAP, fetch_candles
-
     setup_logging("ibkr", verbose=verbose)
 
     if freq not in FREQ_MAP:

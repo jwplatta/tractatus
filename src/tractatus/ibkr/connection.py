@@ -42,7 +42,7 @@ class IbkrConnection:
                     self._config.client_id,
                 )
                 return self
-            except (ConnectionRefusedError, OSError, asyncio.TimeoutError) as exc:
+            except (TimeoutError, ConnectionRefusedError, OSError) as exc:
                 last_err = exc
                 logger.warning("Connection attempt %d failed: %s", attempt, exc)
                 if attempt < len(delays):

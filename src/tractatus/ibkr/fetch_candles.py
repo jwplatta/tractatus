@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 
 import pyarrow as pa
 import pyarrow.compute as pc
@@ -13,6 +13,7 @@ from ib_async import Contract, Index, Stock
 
 from tractatus.catalog.config import CatalogConfig
 from tractatus.catalog.normalize import normalize_table
+from tractatus.catalog.publisher import Publisher
 from tractatus.catalog.schemas import TABLE_DEFS, ensure_table
 from tractatus.ibkr.config import IbkrConfig
 from tractatus.ibkr.connection import IbkrConnection
@@ -126,9 +127,9 @@ def _check_existing_rows(
     iceberg_table, symbol: str, interval: str, provider: str, chunk_start: date, chunk_end: date
 ) -> bool:
     """Return True if the Iceberg table already has data for this chunk."""
-    start_ts = datetime(chunk_start.year, chunk_start.month, chunk_start.day, tzinfo=timezone.utc)
+    start_ts = datetime(chunk_start.year, chunk_start.month, chunk_start.day, tzinfo=UTC)
     end_ts = datetime(
-        chunk_end.year, chunk_end.month, chunk_end.day, 23, 59, 59, tzinfo=timezone.utc
+        chunk_end.year, chunk_end.month, chunk_end.day, 23, 59, 59, tzinfo=UTC
     )
     scan = iceberg_table.scan(
         row_filter=(
@@ -186,8 +187,6 @@ async def fetch_candles(
     verbose: bool = False,
 ) -> FetchResult:
     """Fetch historical candles from IBKR and append directly to Iceberg."""
-    from tractatus.catalog.publisher import Publisher
-
     result = FetchResult()
     table_name = "candles"
     table_def = TABLE_DEFS[table_name]
@@ -235,12 +234,6 @@ async def fetch_candles(
                 if verbose:
                     logger.info("No data for %s to %s", chunk_start, chunk_end)
                 continue
-
-            # Filter to requested range (IBKR may return bars outside the chunk).
-            start_ts = pa.scalar(
-                datetime(chunk_start.year, chunk_start.month, chunk_start.day, tzinfo=timezone.utc),
-                type=pa.timestamp("us", tz="UTC"),
-            )
 
             normalized, diagnostics = normalize_table(
                 arrow, table_name, symbol=symbol, interval=freq, provider=provider
