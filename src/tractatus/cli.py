@@ -359,7 +359,7 @@ def catalog_sync_ledger(
     finally:
         publisher.close()
 
-    full_name = f"{config.glue_database}.{table}"
+    full_name = f"{config.database}.{table}"
 
     try:
         iceberg_table = catalog.load_table(full_name)
@@ -368,7 +368,7 @@ def catalog_sync_ledger(
         raise typer.Exit(1) from None
 
     # Extract S3 paths from the Iceberg table
-    prefix = f"s3://{config.iceberg_bucket}/{config.glue_database}/{table}/"
+    prefix = f"s3://{config.iceberg_bucket}/{config.database}/{table}/"
     tasks = iceberg_table.scan().plan_files()
     synced = 0
     skipped = 0
@@ -460,7 +460,7 @@ def catalog_reset(
         publisher.close()
 
     try:
-        full_name = f"{config.glue_database}.{table}"
+        full_name = f"{config.database}.{table}"
 
         try:
             iceberg_table = catalog.load_table(full_name)
@@ -569,8 +569,8 @@ def catalog_setup() -> None:
         publisher.close()
 
     for table_name in sorted(TABLE_DEFS):
-        full_name = f"{config.glue_database}.{table_name}"
-        table = ensure_table(catalog, config.glue_database, table_name)
+        full_name = f"{config.database}.{table_name}"
+        table = ensure_table(catalog, config.database, table_name)
         typer.echo(f"{full_name} — {len(table.schema().fields)} fields")
 
 
@@ -621,8 +621,8 @@ def catalog_init_local() -> None:
     publisher.close()
 
     for table_name in sorted(TABLE_DEFS):
-        full_name = f"{config.glue_database}.{table_name}"
-        table = ensure_table(catalog, config.glue_database, table_name)
+        full_name = f"{config.database}.{table_name}"
+        table = ensure_table(catalog, config.database, table_name)
         typer.echo(f"{full_name} — {len(table.schema().fields)} fields")
 
 
@@ -656,7 +656,7 @@ def catalog_purge(
     scoped by date, use ``catalog reset`` instead.
     """
     config = CatalogConfig.load()
-    full_name = f"{config.glue_database}.{table}"
+    full_name = f"{config.database}.{table}"
 
     publisher = Publisher(config)
     try:

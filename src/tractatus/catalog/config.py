@@ -10,7 +10,7 @@ from tractatus.config import TractatusConfig
 
 _DEFAULTS: dict[str, str] = {
     "catalog_type": "glue",
-    "glue_database": "tractatus",
+    "database": "tractatus",
     "ledger_database_url": str(Path.home() / ".tractatus" / "catalog_ledger.db"),
     "s3_storage_class": "GLACIER_IR",
 }
@@ -20,7 +20,7 @@ _ENV_NAMES: dict[str, str] = {
     "iceberg_bucket": "ICEBERG_BUCKET",
     "iceberg_postgres_url": "ICEBERG_POSTGRES_URL",
     "iceberg_minio_bucket": "MINIO_ICEBERG_BUCKET",
-    "glue_database": "GLUE_DATABASE",
+    "database": "ICEBERG_DATABASE",
     "ledger_database_url": "LEDGER_DATABASE_URL",
     "s3_storage_class": "S3_STORAGE_CLASS",
     "minio_endpoint": "MINIO_ENDPOINT",
@@ -37,7 +37,7 @@ class CatalogConfig:
 
     catalog_type: str  # "glue" | "sql"
     iceberg_warehouse: str
-    glue_database: str
+    database: str
     aws_region: str
     aws_profile: str | None
     data_root: Path
@@ -93,7 +93,11 @@ class CatalogConfig:
             iceberg_warehouse=iceberg_warehouse,
             iceberg_postgres_url=values.get("iceberg_postgres_url"),
             iceberg_minio_bucket=values.get("iceberg_minio_bucket"),
-            glue_database=values.get("glue_database") or _DEFAULTS["glue_database"],
+            database=(
+                values.get("database")
+                or os.environ.get("GLUE_DATABASE")
+                or _DEFAULTS["database"]
+            ),
             aws_region=tc.aws_region,
             aws_profile=tc.aws_profile,
             data_root=tc.tickrake_data_dir,

@@ -200,11 +200,7 @@ async def fetch_candles(
     finally:
         publisher.close()
 
-    database = (
-        catalog_config.glue_database
-        if catalog_config.catalog_type == "glue"
-        else "default"
-    )
+    database = catalog_config.database
     iceberg_table = ensure_table(catalog, database, table_name)
 
     chunks = chunk_date_range(start_date, end_date, freq)
