@@ -35,8 +35,8 @@ _DURATION_STRINGS: dict[str, str] = {
     "daily": "1 Y",
 }
 
-# Seconds to wait between IBKR requests to avoid pacing violations.
-_REQUEST_DELAY = 10
+# Brief pause between requests; actual pacing is enforced by retry on error 162.
+_REQUEST_DELAY = 0.5
 
 # Symbols that must use Index contracts instead of Stock.
 _INDEX_SYMBOLS: dict[str, str] = {
