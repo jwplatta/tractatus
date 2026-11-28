@@ -94,9 +94,7 @@ class CatalogConfig:
             iceberg_postgres_url=values.get("iceberg_postgres_url"),
             iceberg_minio_bucket=values.get("iceberg_minio_bucket"),
             database=(
-                values.get("database")
-                or os.environ.get("GLUE_DATABASE")
-                or _DEFAULTS["database"]
+                values.get("database") or os.environ.get("GLUE_DATABASE") or _DEFAULTS["database"]
             ),
             aws_region=tc.aws_region,
             aws_profile=tc.aws_profile,

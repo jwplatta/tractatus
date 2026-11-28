@@ -46,7 +46,9 @@ class ReaderConfig:
             catalog_type=catalog_type,
             iceberg_warehouse=iceberg_warehouse,
             iceberg_postgres_url=os.environ.get("ICEBERG_POSTGRES_URL"),
-            database=os.environ.get("ICEBERG_DATABASE", os.environ.get("GLUE_DATABASE", "tractatus")),
+            database=os.environ.get(
+                "ICEBERG_DATABASE", os.environ.get("GLUE_DATABASE", "tractatus")
+            ),
             aws_region=tc.aws_region,
             aws_profile=tc.aws_profile,
         )

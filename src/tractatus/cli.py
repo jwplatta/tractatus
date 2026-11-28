@@ -932,14 +932,13 @@ def app_coverage(
 @fetch_app.command("candles")
 def fetch_candles_cmd(
     symbol: Annotated[str, typer.Option("--symbol", help="Ticker symbol (e.g. AAPL, SPY).")],
-    freq: Annotated[
-        str, typer.Option("--freq", help="Bar frequency: 1min, 5min, 1h, daily.")
-    ],
+    freq: Annotated[str, typer.Option("--freq", help="Bar frequency: 1min, 5min, 1h, daily.")],
     start_date: Annotated[
         str, typer.Option("--start-date", help="Start date YYYY-MM-DD (inclusive).")
     ],
     end_date: Annotated[
-        str | None, typer.Option("--end-date", help="End date YYYY-MM-DD (inclusive, default today).")
+        str | None,
+        typer.Option("--end-date", help="End date YYYY-MM-DD (inclusive, default today)."),
     ] = None,
     verbose: Annotated[bool, typer.Option("--verbose", "-v", help="Show progress.")] = False,
 ) -> None:

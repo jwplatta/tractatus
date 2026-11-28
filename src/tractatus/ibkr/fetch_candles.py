@@ -70,9 +70,7 @@ class FetchResult:
     errors: int = 0
 
 
-def chunk_date_range(
-    start: date, end: date, freq: str
-) -> list[tuple[date, date]]:
+def chunk_date_range(start: date, end: date, freq: str) -> list[tuple[date, date]]:
     """Split a date range into IBKR-compatible chunks.
 
     Returns list of (chunk_start, chunk_end) inclusive date pairs.
@@ -128,9 +126,7 @@ def _check_existing_rows(
 ) -> bool:
     """Return True if the Iceberg table already has data for this chunk."""
     start_ts = datetime(chunk_start.year, chunk_start.month, chunk_start.day, tzinfo=UTC)
-    end_ts = datetime(
-        chunk_end.year, chunk_end.month, chunk_end.day, 23, 59, 59, tzinfo=UTC
-    )
+    end_ts = datetime(chunk_end.year, chunk_end.month, chunk_end.day, 23, 59, 59, tzinfo=UTC)
     scan = iceberg_table.scan(
         row_filter=(
             f"symbol == '{symbol}' and interval == '{interval}' "
@@ -204,7 +200,9 @@ async def fetch_candles(
 
     chunks = chunk_date_range(start_date, end_date, freq)
     if verbose:
-        logger.info("Fetching %s %s candles for %s (%d chunks)", freq, symbol, provider, len(chunks))
+        logger.info(
+            "Fetching %s %s candles for %s (%d chunks)", freq, symbol, provider, len(chunks)
+        )
 
     async with IbkrConnection(ibkr_config) as conn:
         # Validate contract before fetching.
