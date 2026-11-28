@@ -48,11 +48,13 @@ config_app = typer.Typer(no_args_is_help=True, help="Manage Tractatus configurat
 catalog_app = typer.Typer(no_args_is_help=True, help="Iceberg catalog operations.")
 cache_app = typer.Typer(no_args_is_help=False, help="Local cache management.")
 app_cmd = typer.Typer(no_args_is_help=True, help="Local web apps.")
+fetch_app = typer.Typer(no_args_is_help=True, help="Fetch market data from external sources.")
 app.add_typer(init_app, name="init")
 app.add_typer(data_app, name="data")
 app.add_typer(config_app, name="config")
 app.add_typer(catalog_app, name="catalog")
 app.add_typer(app_cmd, name="app")
+app.add_typer(fetch_app, name="fetch")
 catalog_app.add_typer(cache_app, name="cache")
 
 _PROJECT_FILES = {
@@ -917,3 +919,70 @@ def app_coverage(
     if ledger is not None:
         cmd += ["--", str(ledger)]
     subprocess.run(cmd, check=True)
+
+
+# ---------------------------------------------------------------------------
+# fetch sub-commands
+# ---------------------------------------------------------------------------
+
+
+@fetch_app.command("candles")
+def fetch_candles_cmd(
+    symbol: Annotated[str, typer.Option("--symbol", help="Ticker symbol (e.g. AAPL, SPY).")],
+    freq: Annotated[
+        str, typer.Option("--freq", help="Bar frequency: 1min, 5min, 1h, daily.")
+    ],
+    start_date: Annotated[
+        str, typer.Option("--start-date", help="Start date YYYY-MM-DD (inclusive).")
+    ],
+    end_date: Annotated[
+        str | None, typer.Option("--end-date", help="End date YYYY-MM-DD (inclusive, default today).")
+    ] = None,
+    verbose: Annotated[bool, typer.Option("--verbose", "-v", help="Show progress.")] = False,
+) -> None:
+    """Fetch historical candles from IBKR and append to the Iceberg candles table."""
+    import asyncio
+
+    from tractatus.ibkr.config import IbkrConfig
+    from tractatus.ibkr.fetch_candles import FREQ_MAP, fetch_candles
+
+    setup_logging("ibkr", verbose=verbose)
+
+    if freq not in FREQ_MAP:
+        typer.echo(f"Invalid frequency {freq!r}. Use one of: {', '.join(sorted(FREQ_MAP))}")
+        raise typer.Exit(1)
+
+    try:
+        parsed_start = date.fromisoformat(start_date)
+    except ValueError as exc:
+        raise typer.BadParameter("--start-date must use YYYY-MM-DD") from exc
+
+    if end_date is not None:
+        try:
+            parsed_end = date.fromisoformat(end_date)
+        except ValueError as exc:
+            raise typer.BadParameter("--end-date must use YYYY-MM-DD") from exc
+    else:
+        parsed_end = date.today()
+
+    ibkr_config = IbkrConfig.load()
+    catalog_config = CatalogConfig.load()
+
+    result = asyncio.run(
+        fetch_candles(
+            symbol=symbol,
+            freq=freq,
+            start_date=parsed_start,
+            end_date=parsed_end,
+            ibkr_config=ibkr_config,
+            catalog_config=catalog_config,
+            verbose=verbose,
+        )
+    )
+
+    typer.echo(f"Symbol:     {symbol}")
+    typer.echo(f"Frequency:  {freq}")
+    typer.echo(f"Provider:   {ibkr_config.provider}")
+    typer.echo(f"Fetched:    {result.chunks_fetched} chunks ({result.rows_fetched} rows)")
+    typer.echo(f"Skipped:    {result.chunks_skipped} chunks (already in Iceberg)")
+    typer.echo(f"Errors:     {result.errors}")

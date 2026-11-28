@@ -55,7 +55,7 @@ def normalize_candles(
         )
         diagnostics.append(f"Injected interval={interval}")
 
-    # Cast datetime string to timestamptz
+    # Cast datetime to timestamptz
     if "datetime" in table.column_names:
         col = table.column("datetime")
         if pa.types.is_string(col.type) or pa.types.is_large_string(col.type):
@@ -65,6 +65,10 @@ def normalize_candles(
             )
             table = table.set_column(table.column_names.index("datetime"), "datetime", casted)
             diagnostics.append("Cast datetime from string to timestamptz")
+        elif pa.types.is_timestamp(col.type) and col.type.tz is None:
+            casted = pc.assume_timezone(col.cast(pa.timestamp("us")), timezone="UTC")
+            table = table.set_column(table.column_names.index("datetime"), "datetime", casted)
+            diagnostics.append("Added UTC timezone to naive timestamp")
 
     # Align to canonical schema
     table, align_diags = align_to_schema(table, _COLUMNS, _TYPES)
