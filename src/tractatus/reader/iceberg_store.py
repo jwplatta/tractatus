@@ -62,7 +62,7 @@ class IcebergStore:
         selected_fields: tuple[str, ...] | None = None,
     ) -> pa.Table:
         """Scan an Iceberg table and return an Arrow table."""
-        fqn = f"{self._cfg.glue_database}.{table_name}"
+        fqn = f"{self._cfg.database}.{table_name}"
         table = self.catalog.load_table(fqn)
         kwargs: dict[str, object] = {}
         if row_filter:

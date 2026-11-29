@@ -256,7 +256,7 @@ class Publisher:
             return 0, 0, 0
 
         catalog = self._iceberg_catalog()
-        full_name = f"{self._config.glue_database}.{table_name}"
+        full_name = f"{self._config.database}.{table_name}"
         iceberg_table = catalog.load_table(full_name)
         table_prefix = data_dir_name(table_name)
         table_def = TABLE_DEFS[table_name]
@@ -632,7 +632,7 @@ class Publisher:
         date_col, grain_cols = grain_def
 
         catalog = self._iceberg_catalog()
-        full_name = f"{self._config.glue_database}.{table_name}"
+        full_name = f"{self._config.database}.{table_name}"
         iceberg_table = catalog.load_table(full_name)
 
         # For tables with a date column, iterate one day at a time to avoid loading
@@ -769,7 +769,7 @@ class Publisher:
         Returns the number of snapshots expired.
         """
         catalog = self._iceberg_catalog()
-        full_name = f"{self._config.glue_database}.{table_name}"
+        full_name = f"{self._config.database}.{table_name}"
         iceberg_table = catalog.load_table(full_name)
         before_count = len(iceberg_table.history())
         iceberg_table.maintenance.expire_snapshots().older_than(dt=datetime.now(tz=UTC)).commit()

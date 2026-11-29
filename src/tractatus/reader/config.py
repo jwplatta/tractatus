@@ -23,7 +23,7 @@ class ReaderConfig:
     catalog_type: str  # "sql" or "glue"
     iceberg_warehouse: str  # s3://... URI
     iceberg_postgres_url: str | None  # required when catalog_type="sql"
-    glue_database: str  # namespace for Glue catalog
+    database: str  # Iceberg namespace
     aws_region: str
     aws_profile: str | None
 
@@ -46,7 +46,9 @@ class ReaderConfig:
             catalog_type=catalog_type,
             iceberg_warehouse=iceberg_warehouse,
             iceberg_postgres_url=os.environ.get("ICEBERG_POSTGRES_URL"),
-            glue_database=os.environ.get("GLUE_DATABASE", "tractatus"),
+            database=os.environ.get(
+                "ICEBERG_DATABASE", os.environ.get("GLUE_DATABASE", "tractatus")
+            ),
             aws_region=tc.aws_region,
             aws_profile=tc.aws_profile,
         )
