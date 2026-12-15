@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Fixed
+- Prevent duplicate candles in `tractatus fetch candles` by clamping IBKR bars to requested `[chunk_start, chunk_end]` boundaries, deduplicating within each chunk, and filtering out timestamps already committed to Iceberg.
 - Populate options `sample_date` from the publication group date in Iceberg and cache Parquet output.
 
 ### Changed

@@ -122,27 +122,92 @@ def _bars_to_arrow(bars: list, symbol: str) -> pa.Table | None:
     )
 
 
-def _check_existing_rows(
+def _existing_timestamps(
     iceberg_table: IcebergTable,
     symbol: str,
     interval: str,
     provider: str,
     chunk_start: date,
     chunk_end: date,
-) -> bool:
-    """Return True if the Iceberg table already has data for this chunk."""
+) -> pa.Array:
+    """Return existing UTC timestamps in Iceberg for this (provider, symbol, interval) chunk."""
     start_ts = datetime(chunk_start.year, chunk_start.month, chunk_start.day, tzinfo=UTC)
-    end_ts = datetime(chunk_end.year, chunk_end.month, chunk_end.day, 23, 59, 59, tzinfo=UTC)
-    scan = iceberg_table.scan(
+    end_exclusive_ts = datetime(
+        chunk_end.year, chunk_end.month, chunk_end.day, tzinfo=UTC
+    ) + timedelta(days=1)
+    arrow = iceberg_table.scan(
         row_filter=(
             f"symbol == '{symbol}' and interval == '{interval}' "
             f"and provider == '{provider}' "
             f"and datetime >= '{start_ts.isoformat()}' "
-            f"and datetime <= '{end_ts.isoformat()}'"
+            f"and datetime < '{end_exclusive_ts.isoformat()}'"
         ),
-        limit=1,
+        selected_fields=("datetime",),
+    ).to_arrow()
+    return arrow.column("datetime").combine_chunks()
+
+
+def _chunk_fully_covered(
+    existing_timestamps: pa.Array,
+    chunk_start: date,
+    chunk_end: date,
+) -> bool:
+    """Return True if existing data already covers from chunk_start through chunk_end."""
+    if len(existing_timestamps) == 0:
+        return False
+    if chunk_start == chunk_end:
+        return True
+    min_max = pc.min_max(existing_timestamps).as_py()
+    min_dt: datetime | None = min_max.get("min")
+    max_dt: datetime | None = min_max.get("max")
+    if min_dt is None or max_dt is None:
+        return False
+    # Allow small weekend/holiday padding (up to 4 days) only when single-day isn't possible,
+    # or exact date coverage so partial forward ranges (e.g. up to Nov 27 vs Dec 4) still fetch.
+    return min_dt.date() <= chunk_start and max_dt.date() >= chunk_end
+
+
+def _filter_and_deduplicate_chunk(
+    table: pa.Table,
+    chunk_start: date,
+    chunk_end: date,
+    existing_timestamps: pa.Array | None = None,
+) -> pa.Table:
+    """Clamp rows to [chunk_start, chunk_end], deduplicate by datetime, and drop existing rows."""
+    if len(table) == 0:
+        return table
+
+    dt_col = table.column("datetime")
+    start_ts = datetime(chunk_start.year, chunk_start.month, chunk_start.day, tzinfo=UTC)
+    end_exclusive_ts = datetime(
+        chunk_end.year, chunk_end.month, chunk_end.day, tzinfo=UTC
+    ) + timedelta(days=1)
+
+    start_scalar = pa.scalar(start_ts, type=dt_col.type)
+    end_scalar = pa.scalar(end_exclusive_ts, type=dt_col.type)
+    in_bounds = pc.and_(
+        pc.greater_equal(dt_col, start_scalar),
+        pc.less(dt_col, end_scalar),
     )
-    return len(scan.to_arrow()) > 0
+    filtered = table.filter(in_bounds)
+    if len(filtered) == 0:
+        return filtered
+
+    # Deduplicate by datetime within the chunk (preserving first occurrence after sort)
+    seen: set[object] = set()
+    keep_indices: list[int] = []
+    for idx, val in enumerate(filtered.column("datetime").to_pylist()):
+        if val not in seen:
+            seen.add(val)
+            keep_indices.append(idx)
+    if len(keep_indices) < len(filtered):
+        filtered = filtered.take(keep_indices)
+
+    if existing_timestamps is not None and len(existing_timestamps) > 0:
+        is_existing = pc.is_in(filtered.column("datetime"), value_set=existing_timestamps)
+        filtered = filtered.filter(pc.invert(is_existing))
+
+    return filtered
 
 
 async def _fetch_chunk(
@@ -219,8 +284,10 @@ async def fetch_candles(
         contract = qualified[0]  # type: ignore[assignment]
 
         for chunk_start, chunk_end in chunks:
-            # Idempotency: skip if data exists.
-            if _check_existing_rows(iceberg_table, symbol, freq, provider, chunk_start, chunk_end):
+            existing_ts = _existing_timestamps(
+                iceberg_table, symbol, freq, provider, chunk_start, chunk_end
+            )
+            if _chunk_fully_covered(existing_ts, chunk_start, chunk_end):
                 if verbose:
                     logger.info("Skipping %s to %s (already exists)", chunk_start, chunk_end)
                 result.chunks_skipped += 1
@@ -253,14 +320,29 @@ async def fetch_candles(
                 )
                 sorted_table = normalized.take(indices)
 
-            iceberg_table.append(sorted_table)
-            result.rows_fetched += len(sorted_table)
+            deduped = _filter_and_deduplicate_chunk(
+                sorted_table,
+                chunk_start=chunk_start,
+                chunk_end=chunk_end,
+                existing_timestamps=existing_ts,
+            )
+            if len(deduped) == 0:
+                if verbose:
+                    logger.info(
+                        "Skipping %s to %s (all fetched rows already exist)",
+                        chunk_start,
+                        chunk_end,
+                    )
+                result.chunks_skipped += 1
+                await asyncio.sleep(_REQUEST_DELAY)
+                continue
+
+            iceberg_table.append(deduped)
+            result.rows_fetched += len(deduped)
             result.chunks_fetched += 1
 
             if verbose:
-                logger.info(
-                    "Appended %d rows for %s to %s", len(sorted_table), chunk_start, chunk_end
-                )
+                logger.info("Appended %d rows for %s to %s", len(deduped), chunk_start, chunk_end)
 
             # Respect IBKR pacing.
             await asyncio.sleep(_REQUEST_DELAY)
