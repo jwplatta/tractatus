@@ -4,10 +4,16 @@ from __future__ import annotations
 
 from datetime import UTC, date, datetime, timedelta
 
+import pyarrow as pa
 import pytest
 
 from tractatus.catalog.normalize import normalize_table
-from tractatus.ibkr.fetch_candles import _bars_to_arrow, chunk_date_range
+from tractatus.ibkr.fetch_candles import (
+    _bars_to_arrow,
+    _chunk_fully_covered,
+    _filter_and_deduplicate_chunk,
+    chunk_date_range,
+)
 
 
 class TestChunkDateRange:
@@ -103,3 +109,101 @@ class TestNormalizeIntegration:
         # datetime should be timestamptz
         dt_val = result.column("datetime")[0].as_py()
         assert dt_val.tzinfo is not None
+
+
+class TestChunkDeduplication:
+    """Verify clamping to chunk boundaries, within-chunk dedup, and existing-row filtering."""
+
+    def _normalized_daily(self, dates: list[date]) -> pa.Table:
+        bars = [_FakeBar(d, 100.0, 101.0, 99.0, 100.5, 1000) for d in dates]
+        arrow = _bars_to_arrow(bars, "SPX")
+        assert arrow is not None
+        normalized, _ = normalize_table(
+            arrow, "candles", symbol="SPX", interval="daily", provider="ibkr-paper"
+        )
+        return normalized
+
+    def _normalized_intraday(self, dts: list[datetime]) -> pa.Table:
+        bars = [_FakeBar(dt, 100.0, 101.0, 99.0, 100.5, 1000) for dt in dts]
+        arrow = _bars_to_arrow(bars, "SPX")
+        assert arrow is not None
+        normalized, _ = normalize_table(
+            arrow, "candles", symbol="SPX", interval="1min", provider="ibkr-paper"
+        )
+        return normalized
+
+    def test_clamps_bars_outside_chunk_bounds(self) -> None:
+        # IBKR lookback from chunk_end (e.g. 2026-12-04 with '1 Y') returns bars starting in 2025,
+        # even when chunk_start is 2026-01-01.
+        table = self._normalized_daily(
+            [date(2025, 12, 30), date(2025, 12, 31), date(2026, 1, 2), date(2026, 12, 4)]
+        )
+        filtered = _filter_and_deduplicate_chunk(
+            table,
+            chunk_start=date(2026, 1, 1),
+            chunk_end=date(2026, 12, 4),
+        )
+        dts = [dt.date() for dt in filtered.column("datetime").to_pylist()]
+        assert dts == [date(2026, 1, 2), date(2026, 12, 4)]
+
+    def test_clamps_weekend_lookback_on_1min_chunk(self) -> None:
+        # IBKR '1 D' request on Saturday 2023-01-14 returns Friday 2023-01-13 bars.
+        table = self._normalized_intraday(
+            [
+                datetime(2023, 1, 13, 14, 30, tzinfo=UTC),
+                datetime(2023, 1, 13, 20, 59, tzinfo=UTC),
+            ]
+        )
+        filtered = _filter_and_deduplicate_chunk(
+            table,
+            chunk_start=date(2023, 1, 14),
+            chunk_end=date(2023, 1, 14),
+        )
+        assert len(filtered) == 0
+
+    def test_filters_existing_iceberg_timestamps_on_partial_overlap(self) -> None:
+        table = self._normalized_daily(
+            [date(2026, 11, 25), date(2026, 11, 27), date(2026, 11, 30), date(2026, 12, 1)]
+        )
+        existing = (
+            self._normalized_daily([date(2026, 11, 25), date(2026, 11, 27)])
+            .column("datetime")
+            .combine_chunks()
+        )
+
+        filtered = _filter_and_deduplicate_chunk(
+            table,
+            chunk_start=date(2026, 1, 1),
+            chunk_end=date(2026, 12, 4),
+            existing_timestamps=existing,
+        )
+        dts = [dt.date() for dt in filtered.column("datetime").to_pylist()]
+        assert dts == [date(2026, 11, 30), date(2026, 12, 1)]
+
+    def test_deduplicates_duplicate_timestamps_within_chunk(self) -> None:
+        table = self._normalized_daily([date(2026, 6, 1), date(2026, 6, 1), date(2026, 6, 2)])
+        filtered = _filter_and_deduplicate_chunk(
+            table,
+            chunk_start=date(2026, 6, 1),
+            chunk_end=date(2026, 6, 5),
+        )
+        dts = [dt.date() for dt in filtered.column("datetime").to_pylist()]
+        assert dts == [date(2026, 6, 1), date(2026, 6, 2)]
+
+    def test_chunk_fully_covered(self) -> None:
+        existing = (
+            self._normalized_daily([date(2026, 1, 1), date(2026, 11, 27)])
+            .column("datetime")
+            .combine_chunks()
+        )
+        # Partial forward range (chunk ends Dec 4, existing ends Nov 27) is NOT fully covered
+        assert not _chunk_fully_covered(existing, date(2026, 1, 1), date(2026, 12, 4))
+        # Range already spanning Jan 1..Nov 27 IS fully covered
+        assert _chunk_fully_covered(existing, date(2026, 1, 1), date(2026, 11, 27))
+        # Single-day chunk with existing bars is covered
+        single_day = (
+            self._normalized_intraday([datetime(2026, 6, 1, 14, 30, tzinfo=UTC)])
+            .column("datetime")
+            .combine_chunks()
+        )
+        assert _chunk_fully_covered(single_day, date(2026, 6, 1), date(2026, 6, 1))
