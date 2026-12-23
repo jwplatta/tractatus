@@ -24,6 +24,7 @@ from tractatus.catalog.discovery import _parse_options
 from tractatus.config import TractatusConfig, config_template, default_config_path
 from tractatus.ibkr.config import IbkrConfig
 from tractatus.ibkr.fetch_candles import FREQ_MAP, fetch_candles
+from tractatus.ibkr.fetch_iv import fetch_iv
 from tractatus.logging import setup_logging
 from tractatus.reader import CacheReader
 
@@ -967,6 +968,64 @@ def fetch_candles_cmd(
 
     result = asyncio.run(
         fetch_candles(
+            symbol=symbol,
+            freq=freq,
+            start_date=parsed_start,
+            end_date=parsed_end,
+            ibkr_config=ibkr_config,
+            catalog_config=catalog_config,
+            verbose=verbose,
+        )
+    )
+
+    typer.echo(f"Symbol:     {symbol}")
+    typer.echo(f"Frequency:  {freq}")
+    typer.echo(f"Provider:   {ibkr_config.provider}")
+    typer.echo(f"Fetched:    {result.chunks_fetched} chunks ({result.rows_fetched} rows)")
+    typer.echo(f"Skipped:    {result.chunks_skipped} chunks (already in Iceberg)")
+    typer.echo(f"Errors:     {result.errors}")
+
+
+@fetch_app.command("iv")
+def fetch_iv_cmd(
+    symbol: Annotated[
+        str, typer.Option("--symbol", help="Underlying ticker symbol (e.g. SPX, SPY, IBB).")
+    ],
+    freq: Annotated[str, typer.Option("--freq", help="Bar frequency: 1min, 5min, 1h, daily.")],
+    start_date: Annotated[
+        str, typer.Option("--start-date", help="Start date YYYY-MM-DD (inclusive).")
+    ],
+    end_date: Annotated[
+        str | None,
+        typer.Option("--end-date", help="End date YYYY-MM-DD (inclusive, default today)."),
+    ] = None,
+    verbose: Annotated[bool, typer.Option("--verbose", "-v", help="Show progress.")] = False,
+) -> None:
+    """Fetch historical 30-day ATM-forward IV (annualized decimal) from IBKR into Iceberg."""
+    setup_logging("ibkr", verbose=verbose)
+
+    if freq not in FREQ_MAP:
+        typer.echo(f"Invalid frequency {freq!r}. Use one of: {', '.join(sorted(FREQ_MAP))}")
+        raise typer.Exit(1)
+
+    try:
+        parsed_start = date.fromisoformat(start_date)
+    except ValueError as exc:
+        raise typer.BadParameter("--start-date must use YYYY-MM-DD") from exc
+
+    if end_date is not None:
+        try:
+            parsed_end = date.fromisoformat(end_date)
+        except ValueError as exc:
+            raise typer.BadParameter("--end-date must use YYYY-MM-DD") from exc
+    else:
+        parsed_end = date.today()
+
+    ibkr_config = IbkrConfig.load()
+    catalog_config = CatalogConfig.load()
+
+    result = asyncio.run(
+        fetch_iv(
             symbol=symbol,
             freq=freq,
             start_date=parsed_start,

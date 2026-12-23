@@ -47,6 +47,7 @@ _INDEX_SYMBOLS: dict[str, str] = {
     "VIX9D": "CBOE",
     "VIX1D": "CBOE",
     "XSP": "CBOE",
+    "DJX": "CBOE",
     "NDX": "NASDAQ",
     "RUT": "RUSSELL",
     "COR1M": "CBOE",

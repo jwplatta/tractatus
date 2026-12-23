@@ -10,6 +10,7 @@
 - Root discovery lists only top-level intraday index files instead of recursively enumerating snapshot objects.
 
 ### Added
+- `tractatus.implied_volatility` Iceberg table and `tractatus fetch iv` CLI command to pull historical 30-day constant-maturity ATM-forward implied volatility (`OPTION_IMPLIED_VOLATILITY`, stored as raw annualized decimal OHLC bars) from IBKR TWS / IB Gateway with automatic `headTimestamp` clamping and chunk deduplication.
 - Publish options level-one streams to a dedicated Iceberg table, routing streams by service.
 - CacheReader source inventories with remote revisions, task-owned public query connections, and projected daily nearest-DTE option snapshots for dashboard caches.
 

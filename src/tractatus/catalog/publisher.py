@@ -568,6 +568,7 @@ class Publisher:
         "level_one_options": ("received_at", ("provider", "symbol", "sample_date")),
         "order_book": ("received_at", ("provider", "symbol", "sample_date")),
         "candles": (None, ("provider", "interval", "symbol")),
+        "implied_volatility": (None, ("provider", "interval", "symbol")),
         "fundamentals": ("sampled_at", ("provider", "sample_date")),
     }
 
@@ -593,8 +594,8 @@ class Publisher:
             yyyy, mm, dd = sample_date[:4], sample_date[5:7], sample_date[8:10]
             return f"{table_name}/{provider}/{yyyy}/{mm}/{dd}/{symbol}.parquet"
 
-        if table_name == "candles":
-            return f"candles/{provider}/{interval}/{symbol}.parquet"
+        if table_name in ("candles", "implied_volatility"):
+            return f"{table_name}/{provider}/{interval}/{symbol}.parquet"
 
         if table_name == "fundamentals":
             yyyy, mm, dd = sample_date[:4], sample_date[5:7], sample_date[8:10]
