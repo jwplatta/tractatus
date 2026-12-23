@@ -1,6 +1,7 @@
 ---
 date_created: 2026-12-23
 description: IBKR TWS API 30-day historical ATM-forward implied volatility (OPTION_IMPLIED_VOLATILITY) methodology, history depth, example script usage, and skew/term-structure reconstruction notes.
+pull_request: https://github.com/jwplatta/tractatus/pull/48
 ---
 
 # IBKR Historical 30-Day ATM-Forward Implied Volatility Research
