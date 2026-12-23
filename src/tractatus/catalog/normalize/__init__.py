@@ -15,6 +15,7 @@ from tractatus.catalog.normalize.candles import normalize_candles
 from tractatus.catalog.normalize.common import csv_to_arrow, ndjson_to_arrow
 from tractatus.catalog.normalize.economic_events import normalize_economic_events
 from tractatus.catalog.normalize.fundamentals import normalize_fundamentals
+from tractatus.catalog.normalize.implied_volatility import normalize_implied_volatility
 from tractatus.catalog.normalize.level_one import (
     normalize_level_one_equities,
     normalize_level_one_futures,
@@ -72,6 +73,10 @@ def normalize_table(
         return normalize_order_book(table, sample_date=sample_date, provider=provider)
     if table_name == "candles":
         return normalize_candles(table, symbol=symbol, interval=interval, provider=provider)
+    if table_name == "implied_volatility":
+        return normalize_implied_volatility(
+            table, symbol=symbol, interval=interval, provider=provider
+        )
     if table_name == "fundamentals":
         return normalize_fundamentals(table, provider=provider)
     if table_name == "economic_events":
